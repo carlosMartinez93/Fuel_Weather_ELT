@@ -1,0 +1,21 @@
+version: 2
+
+sources:
+  - name: bronze_app
+    schema: analytics_engineering
+    tables:
+      - name: bronze_anp_station_prices
+        description: >
+          ANP station-level prices for the last 4 weeks, downloaded weekly by
+          ingestion/anp_latest_prices.py and upserted on (cnpj, product_raw, collected_on).
+        loaded_at_field: "cast(collected_on as timestamp)"
+        freshness:
+          warn_after: {count: 14, period: day}
+          error_after: {count: 21, period: day}
+
+  - name: basedosdados_directories
+    database: basedosdados
+    schema: br_bd_diretorios_brasil
+    tables:
+      - name: municipio
+        description: "IBGE municipality directory (Base dos Dados). Used for display names with accents."

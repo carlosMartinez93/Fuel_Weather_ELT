@@ -35,6 +35,8 @@ models:
       +materialized: view
     gold:
       +materialized: table
+    app:
+      +materialized: table
 
 seeds:
   agro_elt:
