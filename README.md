@@ -16,6 +16,12 @@ An ELT pipeline (Python, BigQuery, dbt) that brings together daily weather and w
 
 ---
 
+## Mobile app (product layer)
+
+The same ANP data also feeds **Radar Combustível**, an Android app (Expo / React Native) that shows the weekly fuel price
+in each city, an ethanol vs. gasoline calculator and the stations sampled by ANP. The pipeline publishes static JSON
+to GitHub Pages and the app reads only those files. See [app/README.md](app/README.md).
+
 ## What it does
 
 - Ingests daily weather (temperature, precipitation) for one representative city per state: Ribeirao Preto (SP), Rio Verde (GO), Uberaba (MG), Dourados (MS) and Maringa (PR).

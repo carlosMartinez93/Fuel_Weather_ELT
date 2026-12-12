@@ -5,4 +5,4 @@ requests==2.32.3
 python-dotenv==1.0.1
 db-dtypes==1.4.3
 dbt-core==1.8.7
-dbt-bigquery==1.8.3
+dbt-bigquery==1.8.3pytest==8.3.3

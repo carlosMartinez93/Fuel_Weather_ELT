@@ -1,8 +1,15 @@
-name: Publish dbt docs to GitHub Pages
+name: Publish dbt docs + app data to GitHub Pages
+
+# One Pages site serves two things:
+#   /            dbt docs (lineage and column descriptions)
+#   /data/v1/    static JSON read by the mobile app (see app/)
+# Both must be built by the same workflow: each Pages deploy replaces the whole site.
 
 on:
   push:
     branches: ["main"]
+  schedule:
+    - cron: "0 13 * * 1,4"  # Mon and Thu 13:00 UTC (10:00 Brasilia). ANP publishes the weekly survey late in the week.
   workflow_dispatch:
 
 permissions:
@@ -12,11 +19,15 @@ permissions:
 
 concurrency:
   group: "pages"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  build-docs:
+  build-site:
     runs-on: ubuntu-latest
+    env:
+      DBT_PROFILES_DIR: ${{ github.workspace }}/dbt/agro_elt
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      BQ_DATASET: ${{ vars.BQ_DATASET }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,23 +41,28 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install dbt
+      - name: Install deps
         run: |
-          python -m pip install --upgrade pip
-          pip install "dbt-core==1.8.7" "dbt-bigquery==1.8.3"
+          python -m pip install -q --upgrade pip
+          pip install -q -r requirements.txt
+
+      - name: Ingest ANP station prices (last 4 weeks -> Bronze)
+        run: python ingestion/anp_latest_prices.py
+
+      - name: dbt build app models (models + tests)
+        working-directory: dbt/agro_elt
+        run: dbt build --select app_stg_station_prices+
 
       - name: Generate dbt docs
-        env:
-          DBT_PROFILES_DIR: ${{ github.workspace }}/dbt/agro_elt
-          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-          BQ_DATASET: ${{ vars.BQ_DATASET }}
+        working-directory: dbt/agro_elt
         run: |
-          cd dbt/agro_elt
-          dbt deps || true
-          dbt docs generate --exclude "source:basedosdados"
-
-          # Pages expects a folder. We publish target/ as the site root.
+          dbt docs generate --exclude "source:basedosdados" "source:basedosdados_directories"
           touch target/.nojekyll
+
+      - name: Export app JSON
+        run: |
+          python scripts/export_app_json.py --out dbt/agro_elt/target/data/v1
+          cp site/privacy.html dbt/agro_elt/target/privacy.html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -54,7 +70,7 @@ jobs:
           path: dbt/agro_elt/target
 
   deploy:
-    needs: build-docs
+    needs: build-site
     runs-on: ubuntu-latest
     environment:
       name: github-pages
