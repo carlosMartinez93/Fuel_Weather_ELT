@@ -23,23 +23,43 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install dbt
+      - name: Install deps (ingestion + dbt + tests)
         run: |
-          python -m pip install --upgrade pip
-          pip install "dbt-core==1.8.7" "dbt-bigquery==1.8.3"
+          python -m pip install -q --upgrade pip
+          pip install -q -r requirements.txt
+
+      - name: Python unit tests (ingestion + app export)
+        run: python -m pytest -q tests/
+
+      - name: Ingest ANP station prices into the CI dataset
+        # Real download from ANP, loaded into analytics_engineering_ci, never into production.
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          BQ_DATASET: analytics_engineering_ci
+        run: python ingestion/anp_latest_prices.py
 
       - name: dbt build (models + tests) + docs
         env:
           DBT_PROFILES_DIR: ${{ github.workspace }}/dbt/agro_elt
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           # CI writes models to its own dataset, never to the production one.
-          # Sources still read bronze from the dataset declared in sources.yml.
+          # Sources still read bronze from the dataset declared in sources.yml,
+          # except the app's ANP bronze table, loaded into the CI dataset above.
           BQ_DATASET: analytics_engineering_ci
+          BQ_BRONZE_APP_DATASET: analytics_engineering_ci
         run: |
           cd dbt/agro_elt
           dbt debug
           dbt build
-          dbt docs generate --exclude "source:basedosdados"
+          dbt docs generate --exclude "source:basedosdados" "source:basedosdados_directories"
+
+      - name: Export app JSON from the CI dataset (smoke test)
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          BQ_DATASET: analytics_engineering_ci
+        run: |
+          python scripts/export_app_json.py --out /tmp/app-data/v1
+          ls /tmp/app-data/v1/cities | wc -l
 
       - name: Upload dbt artifacts
         uses: actions/upload-artifact@v4

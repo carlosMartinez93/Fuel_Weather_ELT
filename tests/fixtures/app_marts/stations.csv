@@ -1,0 +1,3 @@
+cnpj,product,city_slug,station_name,brand,address,district,sale_price,collected_on
+12345678000190,gasoline,rj-rio-de-janeiro,POSTO EXEMPLO LTDA,IPIRANGA,RUA DAS FLORES 100,CENTRO,6.29,2026-12-01
+11111111000111,gasoline,rj-rio-de-janeiro,POSTO BARATO,BRANCA,RUA A 1,TIJUCA,6.09,2026-12-01
