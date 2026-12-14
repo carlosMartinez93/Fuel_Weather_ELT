@@ -2,7 +2,8 @@ version: 2
 
 sources:
   - name: bronze_app
-    schema: analytics_engineering
+    # CI loads this table into its own dataset (see ci.yml); production uses analytics_engineering.
+    schema: "{{ env_var('BQ_BRONZE_APP_DATASET', 'analytics_engineering') }}"
     tables:
       - name: bronze_anp_station_prices
         description: >
