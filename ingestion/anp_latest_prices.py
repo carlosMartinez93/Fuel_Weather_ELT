@@ -22,8 +22,16 @@ import sys
 import time
 from datetime import datetime, timezone
 
+import socket
+
 import pandas as pd
 import requests
+import urllib3.util.connection as urllib3_connection
+
+# GitHub runners have no IPv6 route, and www.gov.br publishes AAAA records: when the
+# resolver hands back the IPv6 address, the connection fails with "Network is unreachable"
+# (Errno 101). Force IPv4 for every request this module makes.
+urllib3_connection.allowed_gai_family = lambda: socket.AF_INET
 
 ANP_BASE = "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/qus"
 ANP_FILES = [
