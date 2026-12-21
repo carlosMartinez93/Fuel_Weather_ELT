@@ -5,6 +5,7 @@ Layout (under --out, default site/data/v1):
   meta.json                 generation time, latest collection date, sources
   cities.json               [{slug, name, state, n_stations, last_collected_on}]
   cities/<slug>.json        weekly series per product + latest station prices
+  states.json               weekly series per state and product, plus Brazil as "BR" (web dashboard)
 
 The app only ever reads these files: no credentials in the app, no query cost per user.
 
@@ -35,6 +36,11 @@ QUERIES = {
         "select city_slug, product, week_start, p10_price, median_price, p90_price, n_stations, "
         "median_change_vs_prev_week from `{ds}.app_fct_city_weekly_prices` "
         "where week_start >= date_sub(current_date(), interval 16 week)"
+    ),
+    "states": (
+        "select state, product, week_start, p10_price, median_price, p90_price, n_stations "
+        "from `{ds}.app_fct_state_weekly_prices` "
+        "where week_start >= date_sub(current_date(), interval 26 week)"
     ),
     "stations": (
         "select cnpj, product, city_slug, station_name, brand, address, district, sale_price, collected_on "
@@ -118,6 +124,27 @@ def build_city_payload(slug: str, city: dict, weekly: pd.DataFrame, stations: pd
     }
 
 
+def build_states_payload(states: pd.DataFrame) -> dict:
+    """{"weeks": [...], "states": {"BR": {"gasoline": [{week, p10, median, p90, n}, ...]}, ...}}"""
+    payload: dict = {"schema_version": SCHEMA_VERSION, "weeks": [], "states": {}}
+    if states.empty:
+        return payload
+    states = states.sort_values(["state", "product", "week_start"])
+    payload["weeks"] = sorted({_clean(w) for w in states["week_start"]})
+    for (state, product), grp in states.groupby(["state", "product"]):
+        payload["states"].setdefault(state, {})[product] = [
+            {
+                "week": _clean(r.week_start),
+                "p10": _clean(r.p10_price),
+                "median": _clean(r.median_price),
+                "p90": _clean(r.p90_price),
+                "n": _clean(r.n_stations),
+            }
+            for r in grp.itertuples()
+        ]
+    return payload
+
+
 def export(frames: dict[str, pd.DataFrame], out: Path) -> dict:
     if out.exists():
         shutil.rmtree(out)
@@ -162,6 +189,10 @@ def export(frames: dict[str, pd.DataFrame], out: Path) -> dict:
             "Base dos Dados - br_anp_precos_combustiveis.microdados (historico)",
         ],
     }
+    (out / "states.json").write_text(
+        json.dumps(build_states_payload(frames["states"]), ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
     (out / "cities.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return meta

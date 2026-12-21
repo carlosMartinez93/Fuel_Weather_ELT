@@ -2,7 +2,8 @@ name: Publish dbt docs + app data to GitHub Pages
 
 # One Pages site serves two things:
 #   /            dbt docs (lineage and column descriptions)
-#   /data/v1/    static JSON read by the mobile app (see app/)
+#   /data/v1/    static JSON read by the mobile app (see app/) and the web dashboard
+#   /dashboard/  web dashboard (site/dashboard/index.html)
 # Both must be built by the same workflow: each Pages deploy replaces the whole site.
 
 on:
@@ -63,6 +64,7 @@ jobs:
         run: |
           python scripts/export_app_json.py --out dbt/agro_elt/target/data/v1
           cp site/privacy.html dbt/agro_elt/target/privacy.html
+          cp -r site/dashboard dbt/agro_elt/target/dashboard
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

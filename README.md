@@ -16,6 +16,12 @@ An ELT pipeline (Python, BigQuery, dbt) that brings together daily weather and w
 
 ---
 
+## Fuel price dashboard
+
+**Live:** https://carlosmartinez93.github.io/Fuel_Weather_ELT/dashboard/
+
+Weekly gasoline, ethanol and diesel prices for Brazil, every state and the ~400 cities in the ANP survey: national trend, state ranking, where ethanol pays off (ethanol/gasoline ratio vs. the 70% rule) and the cheapest sampled stations per city. It is a static page (`site/dashboard/index.html`, no framework) that reads the JSON exported by the pipeline, so it refreshes on its own twice a week.
+
 ## Mobile app (product layer)
 
 The same ANP data also feeds **Radar Combustível**, an Android app (Expo / React Native) that shows the weekly fuel price

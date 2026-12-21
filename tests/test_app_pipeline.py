@@ -51,3 +51,13 @@ def test_export_writes_city_files(tmp_path):
     niteroi = json.loads((tmp_path / "cities" / "rj-niteroi.json").read_text(encoding="utf-8"))
     assert niteroi["stations"] == []
     assert niteroi["city"]["name"] == "Niterói"
+
+
+def test_export_writes_states(tmp_path):
+    exp.export(exp.load_from_dir(FIX / "app_marts"), tmp_path)
+    states = json.loads((tmp_path / "states.json").read_text(encoding="utf-8"))
+    assert states["weeks"] == ["2026-11-23", "2026-11-30"]
+    br = states["states"]["BR"]["gasoline"]
+    assert [p["week"] for p in br] == ["2026-11-23", "2026-11-30"]
+    assert br[-1]["median"] == 6.35
+    assert states["states"]["RJ"]["ethanol"][0]["n"] == 200
