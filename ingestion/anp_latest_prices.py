@@ -22,8 +22,17 @@ import sys
 import time
 from datetime import datetime, timezone
 
+import socket
+
 import pandas as pd
 import requests
+import urllib3.util.connection as urllib3_connection
+
+# GitHub runners have no IPv6 route, and www.gov.br publishes AAAA records, so a failed
+# IPv4 attempt used to surface as a misleading "Network is unreachable" (Errno 101).
+# Use IPv4 only, so errors show the real cause. Note: gov.br also refuses connections
+# from some runner IPs for a while; the workflows tolerate that (see pages.yml, ci.yml).
+urllib3_connection.allowed_gai_family = lambda: socket.AF_INET
 
 ANP_BASE = "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/qus"
 ANP_FILES = [
@@ -54,7 +63,10 @@ STAGING_TABLE = "_stg_anp_station_prices"
 
 def read_anp_csv(raw: bytes) -> pd.DataFrame:
     """Parse one ANP CSV (';' separated, Brazilian decimal comma, dd/mm/yyyy dates)."""
-    text = raw.decode("utf-8-sig", errors="replace")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("latin-1")  # older ANP files
     df = pd.read_csv(io.StringIO(text), sep=";", dtype=str)
     df.columns = [c.strip() for c in df.columns]
     missing = [c for c in RENAME if c not in df.columns]
@@ -132,12 +144,13 @@ def ddl_sql(project: str, dataset: str) -> str:
     """
 
 
-def load(df: pd.DataFrame) -> None:
+def load(df: pd.DataFrame, client=None) -> None:
+    """Upsert a normalized frame into the Bronze table (staging load + MERGE)."""
     from google.cloud import bigquery  # imported here so --dry-run needs no GCP libs
 
     project = os.environ["GCP_PROJECT_ID"]
     dataset = os.environ["BQ_DATASET"]
-    client = bigquery.Client(project=project)
+    client = client or bigquery.Client(project=project)
     client.query(ddl_sql(project, dataset)).result()
     job = client.load_table_from_dataframe(
         df,

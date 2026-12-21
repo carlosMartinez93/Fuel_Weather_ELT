@@ -27,7 +27,8 @@ from pathlib import Path
 import pandas as pd
 
 SCHEMA_VERSION = 1
-WEEKS_IN_SERIES = 12
+WEEKS_IN_SERIES = 52  # per city file (app sparkline and dashboard city chart)
+STATES_SCHEMA_VERSION = 2  # columnar layout, see build_states_payload
 PRODUCTS = ["gasoline", "ethanol", "diesel_s10", "diesel", "gasoline_premium", "cng"]
 
 QUERIES = {
@@ -35,12 +36,11 @@ QUERIES = {
     "weekly": (
         "select city_slug, product, week_start, p10_price, median_price, p90_price, n_stations, "
         "median_change_vs_prev_week from `{ds}.app_fct_city_weekly_prices` "
-        "where week_start >= date_sub(current_date(), interval 16 week)"
+        "where week_start >= date_sub(current_date(), interval 53 week)"
     ),
     "states": (
         "select state, product, week_start, p10_price, median_price, p90_price, n_stations "
-        "from `{ds}.app_fct_state_weekly_prices` "
-        "where week_start >= date_sub(current_date(), interval 26 week)"
+        "from `{ds}.app_fct_state_weekly_prices`"
     ),
     "stations": (
         "select cnpj, product, city_slug, station_name, brand, address, district, sale_price, collected_on "
@@ -125,23 +125,27 @@ def build_city_payload(slug: str, city: dict, weekly: pd.DataFrame, stations: pd
 
 
 def build_states_payload(states: pd.DataFrame) -> dict:
-    """{"weeks": [...], "states": {"BR": {"gasoline": [{week, p10, median, p90, n}, ...]}, ...}}"""
-    payload: dict = {"schema_version": SCHEMA_VERSION, "weeks": [], "states": {}}
+    """Columnar layout, aligned to one shared week axis, so years of history stay small:
+
+    {"schema_version": 2, "weeks": ["2022-01-03", ...],
+     "states": {"BR": {"gasoline": {"median": [...], "p10": [...], "p90": [...], "n": [...]}}}}
+
+    A week with no data for a state/product is null in every array.
+    """
+    payload: dict = {"schema_version": STATES_SCHEMA_VERSION, "weeks": [], "states": {}}
     if states.empty:
         return payload
-    states = states.sort_values(["state", "product", "week_start"])
-    payload["weeks"] = sorted({_clean(w) for w in states["week_start"]})
+    weeks = sorted({_clean(w) for w in states["week_start"]})
+    pos = {w: i for i, w in enumerate(weeks)}
+    payload["weeks"] = weeks
+    cols = {"median": "median_price", "p10": "p10_price", "p90": "p90_price", "n": "n_stations"}
     for (state, product), grp in states.groupby(["state", "product"]):
-        payload["states"].setdefault(state, {})[product] = [
-            {
-                "week": _clean(r.week_start),
-                "p10": _clean(r.p10_price),
-                "median": _clean(r.median_price),
-                "p90": _clean(r.p90_price),
-                "n": _clean(r.n_stations),
-            }
-            for r in grp.itertuples()
-        ]
+        arrays = {k: [None] * len(weeks) for k in cols}
+        for r in grp.itertuples():
+            i = pos[_clean(r.week_start)]
+            for k, c in cols.items():
+                arrays[k][i] = _clean(getattr(r, c))
+        payload["states"].setdefault(state, {})[product] = arrays
     return payload
 
 

@@ -20,7 +20,9 @@ An ELT pipeline (Python, BigQuery, dbt) that brings together daily weather and w
 
 **Live:** https://carlosmartinez93.github.io/Fuel_Weather_ELT/dashboard/
 
-Weekly gasoline, ethanol and diesel prices for Brazil, every state and the ~400 cities in the ANP survey: national trend, state ranking, where ethanol pays off (ethanol/gasoline ratio vs. the 70% rule) and the cheapest sampled stations per city. It is a static page (`site/dashboard/index.html`, no framework) that reads the JSON exported by the pipeline, so it refreshes on its own twice a week.
+Weekly gasoline, ethanol and diesel prices for Brazil, every state and the ~400 cities in the ANP survey: national trend, state ranking, where ethanol pays off (ethanol/gasoline ratio vs. the 70% rule) and the cheapest sampled stations per city. History starts in January 2022 (one-off backfill from the ANP archive files, see `ingestion/anp_backfill.py`). The same marts can be opened in Power BI: see [docs/powerbi.md](docs/powerbi.md).
+
+It is a static page (`site/dashboard/index.html`, no framework) that reads the JSON exported by the pipeline, so it refreshes on its own twice a week.
 
 ## Mobile app (product layer)
 

@@ -97,6 +97,16 @@
   <div id="app" hidden>
     <section class="tiles" id="tiles" aria-label="Preço mediano no Brasil nesta semana"></section>
 
+    <div class="filters" role="group" aria-label="Período dos gráficos de tendência">
+      <label>Período
+        <select id="f-period">
+          <option value="12">Últimas 12 semanas</option>
+          <option value="52" selected>Último ano</option>
+          <option value="all">Todo o histórico</option>
+        </select>
+      </label>
+    </div>
+
     <section class="card">
       <h2>Brasil, semana a semana</h2>
       <p class="sub">Preço mediano por litro nos postos pesquisados pela ANP.</p>
@@ -137,7 +147,7 @@
     </section>
 
     <footer>
-      <p><strong>Fonte:</strong> Levantamento de Preços de Combustíveis da ANP, uma pesquisa semanal em uma amostra de postos de cerca de 460 cidades. Não é o preço em tempo real da bomba. Semanas começam na segunda-feira; a semana mais recente pode estar incompleta.</p>
+      <p><strong>Fonte:</strong> Levantamento de Preços de Combustíveis da ANP, uma pesquisa semanal em uma amostra de postos de cerca de 460 cidades. Não é o preço em tempo real da bomba. Semanas começam na segunda-feira; a semana mais recente pode estar incompleta. Histórico desde janeiro de 2022.</p>
       <p><strong>Como é feito:</strong> Python baixa os arquivos da ANP, BigQuery e dbt (com testes de qualidade) calculam as medianas, e o GitHub Actions publica estes arquivos duas vezes por semana. Código e documentação: <a href="https://github.com/carlosMartinez93/Fuel_Weather_ELT">github.com/carlosMartinez93/Fuel_Weather_ELT</a> · <a href="../">linhagem no dbt docs</a>.</p>
     </footer>
   </div>
@@ -226,8 +236,9 @@
     }
     el('line', { class: 'baseline', x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b }, svg);
     const every = Math.max(1, Math.ceil(weeks.length / 6));
-    weeks.forEach((w, i) => { if (i % every === 0 || i === weeks.length - 1)
-      el('text', { x: x(i), y: H - 8, 'text-anchor': 'middle', text: dm(w) }, svg); });
+    const fmtX = weeks.length > 30 ? (w => w.slice(5, 7) + '/' + w.slice(2, 4)) : dm;
+    weeks.forEach((w, i) => { if ((i % every === 0 && weeks.length - 1 - i >= every / 2) || i === weeks.length - 1)
+      el('text', { x: x(i), y: H - 8, 'text-anchor': 'middle', text: fmtX(w) }, svg); });
     if (band && band.length > 1) {
       const idx = w => weeks.indexOf(w);
       const d = band.map((p, i) => `${i ? 'L' : 'M'}${x(idx(p.week))},${y(p.p90)}`).join('') +
@@ -317,8 +328,29 @@
   }
 
   // ---- Page ----
-  let STATES, CITIES;
+  let STATES, CITIES, CITY_SLUG = null;
   const fp = document.getElementById('f-product');
+  const fper = document.getElementById('f-period');
+
+  // states.json v2 is columnar (one shared week axis); turn it into point lists, skipping empty weeks.
+  function toPoints(raw) {
+    const out = { states: {} };
+    for (const [uf, prods] of Object.entries(raw.states)) {
+      out.states[uf] = {};
+      for (const [p, a] of Object.entries(prods)) {
+        out.states[uf][p] = raw.weeks.map((week, i) => ({ week, median: a.median[i], p10: a.p10[i], p90: a.p90[i], n: a.n[i] }))
+          .filter(pt => pt.median != null);
+      }
+    }
+    return out;
+  }
+  // Keeps the points inside the selected period, counted back from the newest week.
+  function inPeriod(points) {
+    if (fper.value === 'all' || !points.length) return points;
+    const last = new Date(points[points.length - 1].week + 'T12:00:00');
+    const cutoff = new Date(last.getTime() - (Number(fper.value) - 1) * 7 * 86400000).toISOString().slice(0, 10);
+    return points.filter(p => p.week >= cutoff);
+  }
   for (const [k, v] of Object.entries(RANK_PRODUCTS)) el('option', { value: k, text: v }, fp);
 
   function lastTwo(series) { return [series[series.length - 1], series[series.length - 2]]; }
@@ -340,7 +372,7 @@
 
   function renderBrazil() {
     const series = Object.entries(PRODUCTS).filter(([p]) => STATES.states.BR[p]).map(([p, meta]) => ({
-      label: meta.label, color: meta.color, points: STATES.states.BR[p].slice(-16) }));
+      label: meta.label, color: meta.color, points: inPeriod(STATES.states.BR[p]) }));
     lineChart(document.getElementById('chart-br'), series);
     const weeks = series[0].points.map(p => p.week);
     table(document.getElementById('table-br'), [{ label: 'Semana' }, ...series.map(s => ({ label: s.label, num: true }))],
@@ -385,6 +417,7 @@
   }
 
   async function renderCity(slug) {
+    CITY_SLUG = slug;
     const box = document.getElementById('city'); box.replaceChildren();
     if (!slug) { el('p', { class: 'note', text: 'Escolha uma das cidades pesquisadas pela ANP.' }, box); return; }
     box.style.opacity = .5;
@@ -392,10 +425,10 @@
       const d = await getJson(`cities/${encodeURIComponent(slug)}.json`);
       box.replaceChildren(); box.style.opacity = 1;
       el('p', { class: 'sub', text: `${d.city.name} · ${d.city.state} · última coleta em ${dmy(d.city.last_collected_on)} · ${d.city.n_stations} postos pesquisados` }, box);
-      const series = Object.entries(PRODUCTS).filter(([p]) => d.products[p]).map(([p, meta]) => ({ label: meta.label, color: meta.color, points: d.products[p].series }));
+      const series = Object.entries(PRODUCTS).filter(([p]) => d.products[p]).map(([p, meta]) => ({ label: meta.label, color: meta.color, points: inPeriod(d.products[p].series) }));
       if (series.length) {
         const c = el('div', { class: 'chart' }, box);
-        lineChart(c, series, { band: d.products.gasoline ? d.products.gasoline.series : null, height: 240 });
+        lineChart(c, series, { band: d.products.gasoline ? inPeriod(d.products.gasoline.series) : null, height: 240 });
         if (d.products.gasoline) el('p', { class: 'note', text: 'Faixa azul clara: 80% dos preços da gasolina na cidade (do 10º ao 90º percentil).' }, box);
       }
       const gas = d.stations.filter(s => s.product === 'gasoline').sort((a, b) => a.price - b.price).slice(0, 10);
@@ -415,7 +448,7 @@
     const status = document.getElementById('status');
     try {
       const [meta, states, cities] = await Promise.all([getJson('meta.json'), getJson('states.json'), getJson('cities.json')]);
-      STATES = states; CITIES = cities;
+      STATES = toPoints(states); CITIES = cities;
       document.getElementById('asof').textContent =
         `Pesquisa semanal da ANP · última coleta em ${dmy(meta.latest_collection)} · ${meta.n_cities} cidades · atualizado em ${dmy(meta.generated_at)}`;
       const dl = document.getElementById('cities');
@@ -426,9 +459,10 @@
       const pick = () => { const v = fold(fc.value); const c = CITIES.find(c => fold(`${c.name} (${c.state})`) === v); if (c) { renderCity(c.slug); history.replaceState(null, '', '#' + c.slug); } };
       fc.addEventListener('change', pick);
       fp.addEventListener('change', renderRank);
+      fper.addEventListener('change', () => { renderBrazil(); if (CITY_SLUG) renderCity(CITY_SLUG); });
       const initial = CITIES.find(c => c.slug === location.hash.slice(1)) || CITIES.find(c => c.slug === 'rj-rio-de-janeiro') || CITIES[0];
       if (initial) { fc.value = `${initial.name} (${initial.state})`; renderCity(initial.slug); }
-      let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { renderAll(); pick(); }, 150); });
+      let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { renderAll(); if (CITY_SLUG) renderCity(CITY_SLUG); }, 150); });
     } catch (e) {
       status.textContent = 'Não consegui carregar os dados agora. Tente de novo em alguns minutos.';
       document.getElementById('asof').textContent = '';
