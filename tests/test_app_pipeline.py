@@ -61,3 +61,40 @@ def test_export_writes_states(tmp_path):
     assert [p["week"] for p in br] == ["2026-11-23", "2026-11-30"]
     assert br[-1]["median"] == 6.35
     assert states["states"]["RJ"]["ethanol"][0]["n"] == 200
+
+
+def test_download_retries_then_succeeds(monkeypatch):
+    import requests
+
+    calls = {"n": 0}
+
+    class Resp:
+        content = b"ok"
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+    def fake_get(*_a, **_k):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise requests.ConnectionError("Network is unreachable")
+        return Resp()
+
+    monkeypatch.setattr(anp.requests, "get", fake_get)
+    monkeypatch.setattr(anp.time, "sleep", lambda _s: None)
+    assert anp.download("https://example.test/x.csv", timeout=1) == b"ok"
+    assert calls["n"] == 3
+
+
+def test_download_gives_up(monkeypatch):
+    import pytest
+    import requests
+
+    def fake_get(*_a, **_k):
+        raise requests.ConnectionError("down")
+
+    monkeypatch.setattr(anp.requests, "get", fake_get)
+    monkeypatch.setattr(anp.time, "sleep", lambda _s: None)
+    with pytest.raises(RuntimeError, match="after 4 attempts"):
+        anp.download("https://example.test/x.csv", timeout=1)
