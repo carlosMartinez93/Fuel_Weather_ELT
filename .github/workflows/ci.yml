@@ -33,12 +33,15 @@ jobs:
 
       - name: Ingest ANP station prices into the CI dataset
         # Real download from ANP, loaded into analytics_engineering_ci, never into production.
+        # gov.br sometimes refuses GitHub runner IPs; then dbt runs on the last loaded CI copy.
+        continue-on-error: true
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           BQ_DATASET: analytics_engineering_ci
         run: python ingestion/anp_latest_prices.py
 
       - name: Parse one real ANP archive file (backfill smoke test, loads nothing)
+        continue-on-error: true  # same gov.br reachability caveat as above
         run: python ingestion/anp_backfill.py --dry-run --only ca-2026-01
 
       - name: dbt build (models + tests) + docs

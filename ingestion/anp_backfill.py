@@ -67,15 +67,23 @@ def main(argv: list[str] | None = None) -> int:
 
         client = bigquery.Client(project=os.environ["GCP_PROJECT_ID"])
 
-    total = 0
+    total, failed = 0, []
     for src in sources:
-        raw = Path(src).read_bytes() if args.file else anp.download(src, timeout)
+        try:
+            raw = Path(src).read_bytes() if args.file else anp.download(src, timeout)
+        except RuntimeError as err:  # gov.br unreachable from this runner: keep going, report at the end
+            print(f"SKIPPED {src}: {err}")
+            failed.append(src)
+            continue
         df = parse(raw, os.path.basename(src))
         total += len(df)
         print(f"{os.path.basename(src)}: {len(df)} rows, {df['collected_on'].min()} to {df['collected_on'].max()}")
         if not args.dry_run:
             anp.load(df, client)
-    print(f"Done: {total} rows from {len(sources)} files")
+    print(f"Done: {total} rows from {len(sources) - len(failed)} of {len(sources)} files")
+    if failed:
+        print("Rerun later for the skipped files (rows are upserted, so a full rerun is safe too).")
+        return 1
     return 0
 
 

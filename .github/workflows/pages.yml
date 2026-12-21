@@ -48,11 +48,19 @@ jobs:
           pip install -q -r requirements.txt
 
       - name: Ingest ANP station prices (last 4 weeks -> Bronze)
+        # gov.br sometimes refuses GitHub runner IPs. Publish anyway with the data already in
+        # Bronze; the source freshness check warns if this keeps failing for two weeks.
+        continue-on-error: true
         run: python ingestion/anp_latest_prices.py
 
       - name: dbt build app models (models + tests)
         working-directory: dbt/agro_elt
         run: dbt build --select app_stg_station_prices+
+
+      - name: Freshness of the ANP Bronze table (warns after 14 days without new data)
+        working-directory: dbt/agro_elt
+        continue-on-error: true
+        run: dbt source freshness --select source:bronze_app
 
       - name: Generate dbt docs
         working-directory: dbt/agro_elt
