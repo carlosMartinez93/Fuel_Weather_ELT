@@ -38,6 +38,9 @@ jobs:
           BQ_DATASET: analytics_engineering_ci
         run: python ingestion/anp_latest_prices.py
 
+      - name: Parse one real ANP archive file (backfill smoke test, loads nothing)
+        run: python ingestion/anp_backfill.py --dry-run --only ca-2026-01
+
       - name: dbt build (models + tests) + docs
         env:
           DBT_PROFILES_DIR: ${{ github.workspace }}/dbt/agro_elt

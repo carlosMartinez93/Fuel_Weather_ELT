@@ -56,11 +56,14 @@ def test_export_writes_city_files(tmp_path):
 def test_export_writes_states(tmp_path):
     exp.export(exp.load_from_dir(FIX / "app_marts"), tmp_path)
     states = json.loads((tmp_path / "states.json").read_text(encoding="utf-8"))
+    assert states["schema_version"] == 2
     assert states["weeks"] == ["2026-11-23", "2026-11-30"]
     br = states["states"]["BR"]["gasoline"]
-    assert [p["week"] for p in br] == ["2026-11-23", "2026-11-30"]
-    assert br[-1]["median"] == 6.35
-    assert states["states"]["RJ"]["ethanol"][0]["n"] == 200
+    assert br["median"] == [6.31, 6.35]
+    # RJ ethanol has no row for 2026-11-23: aligned arrays hold null there
+    rj = states["states"]["RJ"]["ethanol"]
+    assert rj["median"] == [None, 4.59]
+    assert rj["n"] == [None, 200]
 
 
 def test_download_retries_then_succeeds(monkeypatch):
@@ -98,3 +101,28 @@ def test_download_gives_up(monkeypatch):
     monkeypatch.setattr(anp.time, "sleep", lambda _s: None)
     with pytest.raises(RuntimeError, match="after 4 attempts"):
         anp.download("https://example.test/x.csv", timeout=1)
+
+
+def test_backfill_reads_zip_and_latin1():
+    import io
+    import zipfile
+
+    import anp_backfill as bf
+
+    csv_text = (FIX / "anp" / "sample.csv").read_text(encoding="utf-8").replace("NITEROI", "NITERÓI")
+    latin1 = csv_text.encode("latin-1")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("ca-2024-01.csv", latin1)
+    df = bf.parse(buf.getvalue(), "ca-2024-01.zip")
+    assert len(df) == 2
+    assert "NITERÓI" in set(df["city_name"])
+    assert set(df["source_file"]) == {"ca-2024-01.csv"}
+
+
+def test_backfill_manifest_has_only_urls():
+    import anp_backfill as bf
+
+    urls = bf.read_manifest()
+    assert len(urls) >= 10
+    assert all(u.startswith("https://www.gov.br/anp/") for u in urls)

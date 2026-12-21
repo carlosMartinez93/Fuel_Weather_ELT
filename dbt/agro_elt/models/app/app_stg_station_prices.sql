@@ -1,6 +1,6 @@
--- Station-level prices for the app: last ~26 weeks.
--- History comes from the Base dos Dados mirror (lags ~7 weeks); recent weeks come
--- from the direct ANP download. When both have the same (station, product, day),
+-- Station-level prices for the app and the dashboard, since var('app_history_start').
+-- Main source: the direct ANP download (weekly job + one-off backfill since 2022).
+-- The Base dos Dados mirror fills gaps, if it has any rows the direct files lack. When both have the same (station, product, day),
 -- the direct file wins.
 {{ config(materialized='table', partition_by={'field': 'collected_on', 'data_type': 'date'}) }}
 
@@ -25,8 +25,8 @@ mirror as (
     m.preco_venda as sale_price
   from {{ source('basedosdados', 'microdados') }} m
   left join directory d using (id_municipio)
-  where m.ano >= extract(year from current_date()) - 1
-    and m.data_coleta >= date_sub(current_date(), interval 182 day)
+  where m.ano >= extract(year from date('{{ var("app_history_start") }}'))
+    and m.data_coleta >= date('{{ var("app_history_start") }}')
 ),
 
 direct as (
@@ -44,7 +44,7 @@ direct as (
     collected_on,
     sale_price
   from {{ source('bronze_app', 'bronze_anp_station_prices') }}
-  where collected_on >= date_sub(current_date(), interval 182 day)
+  where collected_on >= date('{{ var("app_history_start") }}')
 ),
 
 unioned as (

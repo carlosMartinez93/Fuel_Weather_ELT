@@ -54,7 +54,10 @@ STAGING_TABLE = "_stg_anp_station_prices"
 
 def read_anp_csv(raw: bytes) -> pd.DataFrame:
     """Parse one ANP CSV (';' separated, Brazilian decimal comma, dd/mm/yyyy dates)."""
-    text = raw.decode("utf-8-sig", errors="replace")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("latin-1")  # older ANP files
     df = pd.read_csv(io.StringIO(text), sep=";", dtype=str)
     df.columns = [c.strip() for c in df.columns]
     missing = [c for c in RENAME if c not in df.columns]
@@ -132,12 +135,13 @@ def ddl_sql(project: str, dataset: str) -> str:
     """
 
 
-def load(df: pd.DataFrame) -> None:
+def load(df: pd.DataFrame, client=None) -> None:
+    """Upsert a normalized frame into the Bronze table (staging load + MERGE)."""
     from google.cloud import bigquery  # imported here so --dry-run needs no GCP libs
 
     project = os.environ["GCP_PROJECT_ID"]
     dataset = os.environ["BQ_DATASET"]
-    client = bigquery.Client(project=project)
+    client = client or bigquery.Client(project=project)
     client.query(ddl_sql(project, dataset)).result()
     job = client.load_table_from_dataframe(
         df,
