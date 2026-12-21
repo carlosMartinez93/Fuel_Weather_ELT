@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: app_stg_station_prices
+    description: "Station-level prices for the mobile app (last ~26 weeks). Direct ANP rows win over mirror rows for the same station, product and day."
+    columns:
+      - name: product
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: ['gasoline', 'gasoline_premium', 'ethanol', 'diesel_s10', 'diesel', 'cng']
+      - name: city_slug
+        data_tests: [not_null]
+      - name: cnpj
+        data_tests: [not_null]
+      - name: collected_on
+        data_tests: [not_null]
+
+  - name: app_dim_city
+    description: "Cities with recent prices. city_slug is the key the app uses in file names."
+    columns:
+      - name: city_slug
+        data_tests: [not_null, unique]
+      - name: city_name
+        data_tests: [not_null]
+
+  - name: app_fct_city_weekly_prices
+    description: "Weekly price distribution (p10, median, p90) by city and product."
+    columns:
+      - name: row_key
+        data_tests: [not_null, unique]
+      - name: city_slug
+        data_tests:
+          - relationships:
+              to: ref('app_dim_city')
+              field: city_slug
+      - name: median_price
+        data_tests: [not_null]
+
+  - name: app_station_latest_prices
+    description: "Latest price per station and product within 42 days."
+    columns:
+      - name: row_key
+        data_tests: [not_null, unique]

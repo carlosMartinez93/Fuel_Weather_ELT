@@ -1,0 +1,77 @@
+-- Station-level prices for the app: last ~26 weeks.
+-- History comes from the Base dos Dados mirror (lags ~7 weeks); recent weeks come
+-- from the direct ANP download. When both have the same (station, product, day),
+-- the direct file wins.
+{{ config(materialized='table', partition_by={'field': 'collected_on', 'data_type': 'date'}) }}
+
+with directory as (
+  select id_municipio, nome as city_name, sigla_uf as state
+  from {{ source('basedosdados_directories', 'municipio') }}
+),
+
+mirror as (
+  select
+    'bd_mirror' as source,
+    m.sigla_uf as state,
+    d.city_name as city_name_raw,
+    m.cnpj_revenda as cnpj,
+    m.nome_estabelecimento as station_name,
+    m.bandeira_revenda as brand,
+    m.endereco_revenda as address,
+    m.bairro_revenda as district,
+    m.cep_revenda as zip_code,
+    {{ app_product_code('m.produto') }} as product,
+    m.data_coleta as collected_on,
+    m.preco_venda as sale_price
+  from {{ source('basedosdados', 'microdados') }} m
+  left join directory d using (id_municipio)
+  where m.ano >= extract(year from current_date()) - 1
+    and m.data_coleta >= date_sub(current_date(), interval 182 day)
+),
+
+direct as (
+  select
+    'anp_direct' as source,
+    state,
+    city_name as city_name_raw,
+    cnpj,
+    station_name,
+    brand,
+    trim(concat(coalesce(street, ''), ' ', coalesce(street_number, ''), ' ', coalesce(complement, ''))) as address,
+    district,
+    zip_code,
+    {{ app_product_code('product_raw') }} as product,
+    collected_on,
+    sale_price
+  from {{ source('bronze_app', 'bronze_anp_station_prices') }}
+  where collected_on >= date_sub(current_date(), interval 182 day)
+),
+
+unioned as (
+  select * from mirror
+  union all
+  select * from direct
+)
+
+select
+  source,
+  state,
+  {{ city_slug('city_name_raw', 'state') }} as city_slug,
+  city_name_raw,
+  regexp_replace(cnpj, r'\D', '') as cnpj,
+  station_name,
+  brand,
+  address,
+  district,
+  zip_code,
+  product,
+  collected_on,
+  sale_price
+from unioned
+where product is not null
+  and city_name_raw is not null
+  and sale_price between 1 and 20
+qualify row_number() over (
+  partition by regexp_replace(cnpj, r'\D', ''), product, collected_on
+  order by case source when 'anp_direct' then 0 else 1 end
+) = 1
