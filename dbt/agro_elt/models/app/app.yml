@@ -42,3 +42,11 @@ models:
     columns:
       - name: row_key
         data_tests: [not_null, unique]
+
+  - name: app_fct_state_weekly_prices
+    description: "Weekly price distribution by state, plus Brazil as state = 'BR'. Feeds the web dashboard."
+    columns:
+      - name: row_key
+        data_tests: [not_null, unique]
+      - name: median_price
+        data_tests: [not_null]

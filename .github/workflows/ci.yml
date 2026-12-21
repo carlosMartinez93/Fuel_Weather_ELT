@@ -61,6 +61,12 @@ jobs:
           python scripts/export_app_json.py --out /tmp/app-data/v1
           ls /tmp/app-data/v1/cities | wc -l
 
+      - name: Upload exported app JSON (to preview the dashboard with real data)
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-data-ci
+          path: /tmp/app-data
+
       - name: Upload dbt artifacts
         uses: actions/upload-artifact@v4
         with:

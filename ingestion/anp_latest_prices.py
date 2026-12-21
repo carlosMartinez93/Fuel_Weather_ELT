@@ -19,6 +19,7 @@ import argparse
 import io
 import os
 import sys
+import time
 from datetime import datetime, timezone
 
 import pandas as pd
@@ -84,10 +85,24 @@ def normalize(df: pd.DataFrame, source_file: str) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
-def download(url: str, timeout: int) -> bytes:
-    resp = requests.get(url, timeout=timeout, headers={"User-Agent": "fuel-weather-elt/1.0"})
-    resp.raise_for_status()
-    return resp.content
+def download(url: str, timeout: int, attempts: int = 4, backoff: float = 15.0) -> bytes:
+    """GET with retries: gov.br sometimes refuses connections from CI runners for a minute or two."""
+    last_error: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            resp = requests.get(url, timeout=timeout, headers={"User-Agent": "fuel-weather-elt/1.0"})
+            resp.raise_for_status()
+            return resp.content
+        except (requests.ConnectionError, requests.Timeout, requests.HTTPError) as err:
+            status = getattr(getattr(err, "response", None), "status_code", None)
+            if status is not None and 400 <= status < 500 and status != 429:
+                raise  # a 404 will not fix itself
+            last_error = err
+            if attempt < attempts:
+                wait = backoff * attempt
+                print(f"Download failed ({err.__class__.__name__}), retry {attempt}/{attempts - 1} in {wait:.0f}s: {url}")
+                time.sleep(wait)
+    raise RuntimeError(f"Could not download {url} after {attempts} attempts") from last_error
 
 
 def merge_sql(project: str, dataset: str) -> str:
