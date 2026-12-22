@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Preço dos combustíveis no Brasil · Painel semanal</title>
-<meta name="description" content="Preço semanal da gasolina, do etanol e do diesel por estado e cidade, com dados da ANP processados em BigQuery e dbt.">
+<title>Fuel prices in Brazil, weekly dashboard</title>
+<meta name="description" content="Weekly gasoline, ethanol and diesel prices in Brazil by state and city, from ANP data processed in BigQuery and dbt.">
 <style>
   :root {
     color-scheme: light;
@@ -15,8 +15,8 @@
     --grid: #e7e7e7;
     --axis: #c2c2c2;
     --border: rgba(11,11,11,0.10);
-    --series-1: #257de0; /* gasolina */
-    --series-2: #f47230; /* etanol */
+    --series-1: #257de0; /* gasoline */
+    --series-2: #f47230; /* ethanol */
     --series-3: #00b894; /* diesel S10 */
     --band: rgba(37,125,224,0.14);
     --ref: #191919;
@@ -90,56 +90,56 @@
 <body>
 <main>
   <header>
-    <h1>Preço dos combustíveis no Brasil</h1>
-    <p class="sub" id="asof">Carregando dados…</p>
+    <h1>Fuel prices in Brazil</h1>
+    <p class="sub" id="asof">Loading data…</p>
   </header>
 
   <div id="app" hidden>
-    <section class="tiles" id="tiles" aria-label="Preço mediano no Brasil nesta semana"></section>
+    <section class="tiles" id="tiles" aria-label="Median price in Brazil this week"></section>
 
-    <div class="filters" role="group" aria-label="Período dos gráficos de tendência">
-      <label>Período
+    <div class="filters" role="group" aria-label="Period for the trend charts">
+      <label>Period
         <select id="f-period">
-          <option value="12">Últimas 12 semanas</option>
-          <option value="52" selected>Último ano</option>
-          <option value="all">Todo o histórico</option>
+          <option value="12">Last 12 weeks</option>
+          <option value="52" selected>Last year</option>
+          <option value="all">Full history</option>
         </select>
       </label>
     </div>
 
     <section class="card">
-      <h2>Brasil, semana a semana</h2>
-      <p class="sub">Preço mediano por litro nos postos pesquisados pela ANP.</p>
+      <h2>Brazil, week by week</h2>
+      <p class="sub">Median price per liter at the stations surveyed by ANP, Brazil’s fuel regulator.</p>
       <div class="chart" id="chart-br"></div>
-      <details><summary>Ver tabela</summary><div id="table-br"></div></details>
+      <details><summary>View table</summary><div id="table-br"></div></details>
     </section>
 
-    <div class="filters" role="group" aria-label="Filtros dos estados">
-      <label>Combustível
+    <div class="filters" role="group" aria-label="State filters">
+      <label>Fuel
         <select id="f-product"></select>
       </label>
     </div>
 
     <div class="two">
       <section class="card">
-        <h2>Ranking dos estados</h2>
+        <h2>State ranking</h2>
         <p class="sub" id="rank-sub"></p>
         <div class="chart" id="chart-rank"></div>
-        <details><summary>Ver tabela</summary><div id="table-rank"></div></details>
+        <details><summary>View table</summary><div id="table-rank"></div></details>
       </section>
       <section class="card">
-        <h2>Onde o etanol compensa</h2>
-        <p class="sub">Preço do etanol dividido pelo da gasolina, na mediana do estado. Abaixo de 70%, o etanol costuma valer mais a pena.</p>
+        <h2>Where ethanol is the better buy</h2>
+        <p class="sub">Ethanol price divided by gasoline price, using state medians. Below 70%, ethanol is usually the better buy.</p>
         <div class="chart" id="chart-ratio"></div>
-        <details><summary>Ver tabela</summary><div id="table-ratio"></div></details>
+        <details><summary>View table</summary><div id="table-ratio"></div></details>
       </section>
     </div>
 
     <section class="card">
-      <h2>Sua cidade</h2>
+      <h2>City prices</h2>
       <div class="filters" style="margin-top:8px">
-        <label>Cidade
-          <input id="f-city" list="cities" placeholder="Digite o nome da cidade" autocomplete="off">
+        <label>City
+          <input id="f-city" list="cities" placeholder="Type a city name" autocomplete="off">
           <datalist id="cities"></datalist>
         </label>
       </div>
@@ -147,8 +147,8 @@
     </section>
 
     <footer>
-      <p><strong>Fonte:</strong> Levantamento de Preços de Combustíveis da ANP, uma pesquisa semanal em uma amostra de postos de cerca de 460 cidades. Não é o preço em tempo real da bomba. Semanas começam na segunda-feira; a semana mais recente pode estar incompleta. Histórico desde janeiro de 2022.</p>
-      <p><strong>Como é feito:</strong> Python baixa os arquivos da ANP, BigQuery e dbt (com testes de qualidade) calculam as medianas, e o GitHub Actions publica estes arquivos duas vezes por semana. Código e documentação: <a href="https://github.com/carlosMartinez93/Fuel_Weather_ELT">github.com/carlosMartinez93/Fuel_Weather_ELT</a> · <a href="../">linhagem no dbt docs</a>.</p>
+      <p><strong>Source:</strong> ANP fuel price survey, a weekly survey of a sample of stations in about 460 cities. These are not real-time pump prices. Weeks start on Monday, and the most recent week may be incomplete. History starts in January 2022.</p>
+      <p><strong>How it works:</strong> Python downloads the ANP files, BigQuery and dbt (with data quality tests) compute the medians, and GitHub Actions publishes the results twice a week. Code and documentation: <a href="https://github.com/carlosMartinez93/Fuel_Weather_ELT">github.com/carlosMartinez93/Fuel_Weather_ELT</a> · <a href="../">lineage in dbt docs</a>.</p>
     </footer>
   </div>
   <p class="status" id="status"></p>
@@ -158,21 +158,22 @@
 (() => {
   const DATA = '../data/v1';
   const PRODUCTS = {
-    gasoline: { label: 'Gasolina comum', color: 'var(--series-1)' },
-    ethanol: { label: 'Etanol', color: 'var(--series-2)' },
+    gasoline: { label: 'Regular gasoline', color: 'var(--series-1)' },
+    ethanol: { label: 'Ethanol', color: 'var(--series-2)' },
     diesel_s10: { label: 'Diesel S10', color: 'var(--series-3)' },
   };
-  const RANK_PRODUCTS = { gasoline: 'Gasolina comum', ethanol: 'Etanol', diesel_s10: 'Diesel S10', diesel: 'Diesel', gasoline_premium: 'Gasolina aditivada', cng: 'GNV' };
+  const RANK_PRODUCTS = { gasoline: 'Regular gasoline', ethanol: 'Ethanol', diesel_s10: 'Diesel S10', diesel: 'Diesel', gasoline_premium: 'Premium gasoline', cng: 'CNG' };
   const UF = { AC:'Acre', AL:'Alagoas', AP:'Amapá', AM:'Amazonas', BA:'Bahia', CE:'Ceará', DF:'Distrito Federal', ES:'Espírito Santo',
     GO:'Goiás', MA:'Maranhão', MT:'Mato Grosso', MS:'Mato Grosso do Sul', MG:'Minas Gerais', PA:'Pará', PB:'Paraíba', PR:'Paraná',
     PE:'Pernambuco', PI:'Piauí', RJ:'Rio de Janeiro', RN:'Rio Grande do Norte', RS:'Rio Grande do Sul', RO:'Rondônia', RR:'Roraima',
     SC:'Santa Catarina', SP:'São Paulo', SE:'Sergipe', TO:'Tocantins' };
   const NS = 'http://www.w3.org/2000/svg';
 
-  const brl = (v, d = 2) => v == null ? '–' : 'R$ ' + v.toFixed(d).replace('.', ',');
-  const pct = v => v == null ? '–' : (v > 0 ? '+' : '') + (v * 100).toFixed(1).replace('.', ',') + '%';
-  const dm = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '–';
-  const dmy = iso => iso ? dm(iso) + '/' + iso.slice(0, 4) : '–';
+  const brl = (v, d = 2) => v == null ? '–' : 'R$ ' + v.toFixed(d);
+  const pct = v => v == null ? '–' : (v > 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const dm = iso => iso ? `${MONTHS[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}` : '–';
+  const dmy = iso => iso ? `${dm(iso)}, ${iso.slice(0, 4)}` : '–';
   const fold = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
   function el(tag, attrs = {}, parent) {
@@ -222,21 +223,23 @@
   function lineChart(container, series, { band = null, height = 280 } = {}) {
     container.replaceChildren();
     const W = Math.max(320, container.clientWidth), H = height;
-    const m = { t: 12, r: 120, b: 28, l: 52 };
+    const m = { t: 12, r: 150, b: 28, l: 52 };
     const weeks = [...new Set(series.flatMap(s => s.points.map(p => p.week)))].sort();
     const vals = series.flatMap(s => s.points.map(p => p.median)).concat(band ? band.flatMap(p => [p.p10, p.p90]) : []);
     let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.08 || 0.2; lo -= pad; hi += pad;
     const x = i => m.l + (weeks.length === 1 ? 0 : i / (weeks.length - 1)) * (W - m.l - m.r);
     const y = v => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
-    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Gráfico de linhas do preço mediano por semana' }, container);
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Line chart of the median price per week' }, container);
     const g = el('g', { class: 'grid' }, svg);
     for (const t of niceTicks(lo, hi)) {
       el('line', { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t) }, g);
-      el('text', { x: m.l - 8, y: y(t) + 4, 'text-anchor': 'end', text: t.toFixed(2).replace('.', ',') }, svg);
+      el('text', { x: m.l - 8, y: y(t) + 4, 'text-anchor': 'end', text: t.toFixed(2) }, svg);
     }
     el('line', { class: 'baseline', x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b }, svg);
-    const every = Math.max(1, Math.ceil(weeks.length / 6));
-    const fmtX = weeks.length > 30 ? (w => w.slice(5, 7) + '/' + w.slice(2, 4)) : dm;
+    // As many x labels as fit (~72px each), so they never collide on a phone.
+    const maxLabels = Math.max(2, Math.min(6, Math.floor((W - m.l - m.r) / 72)));
+    const every = Math.max(1, Math.ceil(weeks.length / maxLabels));
+    const fmtX = weeks.length > 30 ? (w => `${MONTHS[+w.slice(5, 7) - 1]} ${w.slice(0, 4)}`) : dm;
     weeks.forEach((w, i) => { if ((i % every === 0 && weeks.length - 1 - i >= every / 2) || i === weeks.length - 1)
       el('text', { x: x(i), y: H - 8, 'text-anchor': 'middle', text: fmtX(w) }, svg); });
     if (band && band.length > 1) {
@@ -264,16 +267,16 @@
     const tip = tooltip(container);
     const cross = el('line', { x1: 0, x2: 0, y1: m.t, y2: H - m.b, stroke: 'var(--axis)', 'stroke-width': 1, visibility: 'hidden' }, svg);
     const hit = el('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent', tabindex: 0,
-                             'aria-label': 'Passe o mouse ou use as setas para ver os valores' }, svg);
+                             'aria-label': 'Hover or use the arrow keys to see the values' }, svg);
     let cur = weeks.length - 1;
     const showAt = i => {
       cur = Math.max(0, Math.min(weeks.length - 1, i));
       const px = x(cur); cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible');
       const rows = series.map(s => { const p = s.points.find(q => q.week === weeks[cur]); return p && { color: s.color, value: brl(p.median), label: s.label }; }).filter(Boolean);
       const b = band && band.find(p => p.week === weeks[cur]);
-      if (b) rows.push({ value: `${brl(b.p10)} a ${brl(b.p90)}`, label: 'faixa típica' });
+      if (b) rows.push({ value: `${brl(b.p10)} to ${brl(b.p90)}`, label: 'typical range' });
       const scale = container.clientWidth / W;
-      tip.show(px * scale, m.t * scale + 40, `Semana de ${dmy(weeks[cur])}`, rows);
+      tip.show(px * scale, m.t * scale + 40, `Week of ${dmy(weeks[cur])}`, rows);
     };
     hit.addEventListener('pointermove', ev => {
       const r = svg.getBoundingClientRect(); const sx = (ev.clientX - r.left) * (W / r.width);
@@ -295,7 +298,7 @@
     let lo = Math.min(...vals), hi = Math.max(...vals);
     lo -= (hi - lo) * 0.08 || 0.1;
     const x = v => m.l + (v - lo) / (hi - lo) * (W - m.l - m.r);
-    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Gráfico de pontos por estado' }, container);
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Dot plot by state' }, container);
     const tip = tooltip(container);
     if (ref != null) {
       el('line', { class: 'ref', x1: x(ref), x2: x(ref), y1: m.t - 6, y2: H - m.b }, svg);
@@ -366,7 +369,7 @@
       const v = el('div', { class: 'v', text: brl(cur.median) }, t); el('small', { text: ' /L' }, v);
       const ch = prev ? cur.median / prev.median - 1 : null;
       const arrow = ch == null ? '' : ch > 0.0005 ? '▲ ' : ch < -0.0005 ? '▼ ' : '■ ';
-      el('div', { class: 'd', text: `${arrow}${pct(ch)} vs. semana anterior · ${cur.n.toLocaleString('pt-BR')} postos` }, t);
+      el('div', { class: 'd', text: `${arrow}${pct(ch)} vs. previous week · ${cur.n.toLocaleString('en-US')} stations` }, t);
     }
   }
 
@@ -375,7 +378,7 @@
       label: meta.label, color: meta.color, points: inPeriod(STATES.states.BR[p]) }));
     lineChart(document.getElementById('chart-br'), series);
     const weeks = series[0].points.map(p => p.week);
-    table(document.getElementById('table-br'), [{ label: 'Semana' }, ...series.map(s => ({ label: s.label, num: true }))],
+    table(document.getElementById('table-br'), [{ label: 'Week' }, ...series.map(s => ({ label: s.label, num: true }))],
       weeks.slice().reverse().map(w => [dmy(w), ...series.map(s => brl((s.points.find(p => p.week === w) || {}).median))]));
   }
 
@@ -394,13 +397,13 @@
       .map(r => ({ key: r.uf, label: UF[r.uf] || r.uf, value: r.point.median, point: r.point }));
     const br = STATES.states.BR[product]; const brLast = br && br[br.length - 1];
     document.getElementById('rank-sub').textContent =
-      `${RANK_PRODUCTS[product]}: preço mediano da última semana, do mais barato ao mais caro.` + (brLast ? ` Linha vertical: Brasil (${brl(brLast.median)}).` : '');
+      `${RANK_PRODUCTS[product]}: median price in the latest week, from cheapest to most expensive.` + (brLast ? ` Vertical line: Brazil (${brl(brLast.median)}).` : '');
     dotChart(document.getElementById('chart-rank'), rows, {
-      fmt: v => brl(v), ref: brLast ? brLast.median : null, refLabel: 'Brasil',
-      tipRows: r => [{ value: brl(r.value), label: 'mediana' }, { value: `${brl(r.point.p10)} a ${brl(r.point.p90)}`, label: 'faixa típica' },
-                     { value: String(r.point.n), label: 'postos' }, { value: dmy(r.point.week), label: 'semana' }] });
-    table(document.getElementById('table-rank'), [{ label: 'Estado' }, { label: 'Mediana', num: true }, { label: 'Faixa típica', num: true }, { label: 'Postos', num: true }],
-      rows.map(r => [r.label, brl(r.value), `${brl(r.point.p10)} a ${brl(r.point.p90)}`, String(r.point.n)]));
+      fmt: v => brl(v), ref: brLast ? brLast.median : null, refLabel: 'Brazil',
+      tipRows: r => [{ value: brl(r.value), label: 'median' }, { value: `${brl(r.point.p10)} to ${brl(r.point.p90)}`, label: 'typical range' },
+                     { value: String(r.point.n), label: 'stations' }, { value: dmy(r.point.week), label: 'week' }] });
+    table(document.getElementById('table-rank'), [{ label: 'State' }, { label: 'Median', num: true }, { label: 'Typical range', num: true }, { label: 'Stations', num: true }],
+      rows.map(r => [r.label, brl(r.value), `${brl(r.point.p10)} to ${brl(r.point.p90)}`, String(r.point.n)]));
   }
 
   function renderRatio() {
@@ -410,35 +413,35 @@
       .sort((a, b) => a.value - b.value);
     dotChart(document.getElementById('chart-ratio'), rows, {
       fmt: v => Math.round(v * 100) + '%', ref: 0.7, refLabel: '70%', color: 'var(--series-2)',
-      tipRows: r => [{ value: Math.round(r.value * 100) + '%', label: r.value < 0.7 ? 'etanol compensa' : 'gasolina compensa' },
-                     { value: brl(r.eth), label: 'etanol' }, { value: brl(r.gas), label: 'gasolina' }] });
-    table(document.getElementById('table-ratio'), [{ label: 'Estado' }, { label: 'Etanol / gasolina', num: true }, { label: 'Etanol', num: true }, { label: 'Gasolina', num: true }, { label: 'Compensa' }],
-      rows.map(r => [r.label, Math.round(r.value * 100) + '%', brl(r.eth), brl(r.gas), r.value < 0.7 ? 'Etanol' : 'Gasolina']));
+      tipRows: r => [{ value: Math.round(r.value * 100) + '%', label: r.value < 0.7 ? 'ethanol is the better buy' : 'gasoline is the better buy' },
+                     { value: brl(r.eth), label: 'ethanol' }, { value: brl(r.gas), label: 'gasoline' }] });
+    table(document.getElementById('table-ratio'), [{ label: 'State' }, { label: 'Ethanol / gasoline', num: true }, { label: 'Ethanol', num: true }, { label: 'Gasoline', num: true }, { label: 'Better buy' }],
+      rows.map(r => [r.label, Math.round(r.value * 100) + '%', brl(r.eth), brl(r.gas), r.value < 0.7 ? 'Ethanol' : 'Gasoline']));
   }
 
   async function renderCity(slug) {
     CITY_SLUG = slug;
     const box = document.getElementById('city'); box.replaceChildren();
-    if (!slug) { el('p', { class: 'note', text: 'Escolha uma das cidades pesquisadas pela ANP.' }, box); return; }
+    if (!slug) { el('p', { class: 'note', text: 'Choose one of the cities surveyed by ANP.' }, box); return; }
     box.style.opacity = .5;
     try {
       const d = await getJson(`cities/${encodeURIComponent(slug)}.json`);
       box.replaceChildren(); box.style.opacity = 1;
-      el('p', { class: 'sub', text: `${d.city.name} · ${d.city.state} · última coleta em ${dmy(d.city.last_collected_on)} · ${d.city.n_stations} postos pesquisados` }, box);
+      el('p', { class: 'sub', text: `${d.city.name} · ${d.city.state} · last collected on ${dmy(d.city.last_collected_on)} · ${d.city.n_stations} stations surveyed` }, box);
       const series = Object.entries(PRODUCTS).filter(([p]) => d.products[p]).map(([p, meta]) => ({ label: meta.label, color: meta.color, points: inPeriod(d.products[p].series) }));
       if (series.length) {
         const c = el('div', { class: 'chart' }, box);
         lineChart(c, series, { band: d.products.gasoline ? inPeriod(d.products.gasoline.series) : null, height: 240 });
-        if (d.products.gasoline) el('p', { class: 'note', text: 'Faixa azul clara: 80% dos preços da gasolina na cidade (do 10º ao 90º percentil).' }, box);
+        if (d.products.gasoline) el('p', { class: 'note', text: 'Light blue band: 80% of gasoline prices in the city (10th to 90th percentile).' }, box);
       }
       const gas = d.stations.filter(s => s.product === 'gasoline').sort((a, b) => a.price - b.price).slice(0, 10);
       if (gas.length) {
-        el('h2', { text: 'Gasolina mais barata entre os postos pesquisados', style: 'margin-top:16px;font-size:16px' }, box);
-        table(el('div', {}, box), [{ label: 'Posto' }, { label: 'Bandeira' }, { label: 'Bairro' }, { label: 'Preço', num: true }, { label: 'Coleta', num: true }],
-          gas.map(s => [s.name || '–', s.brand || '–', s.district || '–', brl(s.price), dm(s.collected_on)]));
+        el('h2', { text: 'Cheapest gasoline among the stations surveyed', style: 'margin-top:16px;font-size:16px' }, box);
+        table(el('div', { style: 'overflow-x:auto' }, box), [{ label: 'Station' }, { label: 'Brand' }, { label: 'District' }, { label: 'Price', num: true }, { label: 'Collected', num: true }],
+          gas.map(s => [s.name || '–', s.brand === 'Branca' ? 'Unbranded' : s.brand || '–', s.district || '–', brl(s.price), dm(s.collected_on)]));
       }
     } catch (e) {
-      box.style.opacity = 1; el('p', { class: 'note', text: 'Não consegui carregar esta cidade.' }, box);
+      box.style.opacity = 1; el('p', { class: 'note', text: 'Could not load this city. Try again in a few minutes.' }, box);
     }
   }
 
@@ -450,7 +453,7 @@
       const [meta, states, cities] = await Promise.all([getJson('meta.json'), getJson('states.json'), getJson('cities.json')]);
       STATES = toPoints(states); CITIES = cities;
       document.getElementById('asof').textContent =
-        `Pesquisa semanal da ANP · última coleta em ${dmy(meta.latest_collection)} · ${meta.n_cities} cidades · atualizado em ${dmy(meta.generated_at)}`;
+        `ANP weekly survey · last collected on ${dmy(meta.latest_collection)} · ${meta.n_cities} cities · updated on ${dmy(meta.generated_at)}`;
       const dl = document.getElementById('cities');
       for (const c of cities) el('option', { value: `${c.name} (${c.state})` }, dl);
       document.getElementById('app').hidden = false;
@@ -464,7 +467,7 @@
       if (initial) { fc.value = `${initial.name} (${initial.state})`; renderCity(initial.slug); }
       let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { renderAll(); if (CITY_SLUG) renderCity(CITY_SLUG); }, 150); });
     } catch (e) {
-      status.textContent = 'Não consegui carregar os dados agora. Tente de novo em alguns minutos.';
+      status.textContent = 'Could not load the data right now. Try again in a few minutes.';
       document.getElementById('asof').textContent = '';
     }
   })();
