@@ -144,6 +144,29 @@ def ddl_sql(project: str, dataset: str) -> str:
     """
 
 
+def ensure_no_partition_expiration(client, project: str, dataset: str) -> None:
+    """The dataset may carry a default partition expiration (BigQuery sandbox projects get 60
+    days). It applies to this date-partitioned table and silently drops older partitions, so
+    history would vanish right after a backfill. Clear it on the table and log the settings."""
+    ds = client.get_dataset(f"{project}.{dataset}")
+    table = client.get_table(f"{project}.{dataset}.{TARGET_TABLE}")
+    tp = table.time_partitioning
+    print(
+        f"{dataset}: default_partition_expiration_ms={ds.default_partition_expiration_ms}, "
+        f"default_table_expiration_ms={ds.default_table_expiration_ms}; "
+        f"{TARGET_TABLE}: partition_expiration_ms={tp.expiration_ms if tp else None}, expires={table.expires}"
+    )
+    if (tp and tp.expiration_ms) or table.expires:
+        try:
+            client.query(
+            f"alter table `{project}.{dataset}.{TARGET_TABLE}` "
+                "set options (partition_expiration_days = null, expiration_timestamp = null)"
+            ).result()
+            print(f"Cleared partition/table expiration on {TARGET_TABLE}")
+        except Exception as exc:  # e.g. BigQuery sandbox projects cannot lift the limit
+            print(f"::warning::Could not clear expiration on {TARGET_TABLE}: {exc}")
+
+
 def load(df: pd.DataFrame, client=None) -> None:
     """Upsert a normalized frame into the Bronze table (staging load + MERGE)."""
     from google.cloud import bigquery  # imported here so --dry-run needs no GCP libs
@@ -152,6 +175,7 @@ def load(df: pd.DataFrame, client=None) -> None:
     dataset = os.environ["BQ_DATASET"]
     client = client or bigquery.Client(project=project)
     client.query(ddl_sql(project, dataset)).result()
+    ensure_no_partition_expiration(client, project, dataset)
     job = client.load_table_from_dataframe(
         df,
         f"{project}.{dataset}.{STAGING_TABLE}",
