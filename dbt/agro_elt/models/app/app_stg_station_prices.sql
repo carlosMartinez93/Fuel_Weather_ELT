@@ -2,7 +2,9 @@
 -- Main source: the direct ANP download (weekly job + one-off backfill since 2022).
 -- The Base dos Dados mirror fills gaps, if it has any rows the direct files lack. When both have the same (station, product, day),
 -- the direct file wins.
-{{ config(materialized='table', partition_by={'field': 'collected_on', 'data_type': 'date'}) }}
+-- Clustered, not partitioned: the production dataset has a default partition expiration,
+-- which silently deletes date partitions older than the limit right after they are written.
+{{ config(materialized='table', cluster_by=['state', 'product']) }}
 
 with directory as (
   select id_municipio, nome as city_name, sigla_uf as state
