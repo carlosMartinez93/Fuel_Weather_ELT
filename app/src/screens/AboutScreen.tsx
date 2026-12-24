@@ -8,8 +8,8 @@ import { storage } from '../storage';
 import { colors, space } from '../theme';
 import type { Meta } from '../types';
 
-const REPO_URL = 'https://github.com/carlosMartinez93/Fuel_Weather_ELT';
-const PRIVACY_URL = 'https://carlosmartinez93.github.io/Fuel_Weather_ELT/privacy.html';
+const REPO_URL = 'https://github.com/carlosMartinez93/fuel-weather-ELT';
+const PRIVACY_URL = 'https://carlosmartinez93.github.io/fuel-weather-ELT/privacy.html';
 
 export function AboutScreen({ cityName }: { cityName: string | null }) {
   const [meta, setMeta] = useState<Meta | null>(null);
